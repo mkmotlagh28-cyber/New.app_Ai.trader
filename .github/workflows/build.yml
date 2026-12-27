@@ -35,6 +35,9 @@ jobs:
       - name: Analyze Flutter app
         working-directory: client
         run: flutter analyze
+      - name: Run Flutter widget tests
+        working-directory: client
+        run: flutter test
       - name: Build APK
         working-directory: client
         run: flutter build apk --release
@@ -56,6 +59,9 @@ jobs:
       - name: Analyze Flutter app
         working-directory: client
         run: flutter analyze
+      - name: Run Flutter widget tests
+        working-directory: client
+        run: flutter test
       - name: Build Windows app
         working-directory: client
         run: flutter build windows --release
