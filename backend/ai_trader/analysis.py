@@ -38,7 +38,15 @@ def rsi(values: Sequence[float], period: int = 14) -> float:
     return 100 - 100 / (1 + relative_strength)
 
 
-def analyze(candles: Sequence[Candle], symbol: str, exchange: str, interval: str) -> dict:
+def analyze(
+    candles: Sequence[Candle],
+    symbol: str,
+    exchange: str,
+    interval: str,
+    market_type: str = "spot",
+    ai_team: list[dict[str, str]] | None = None,
+    ai_manager: dict[str, str] | None = None,
+) -> dict:
     if len(candles) < 26:
         raise ValueError("At least 26 closed candles are required for analysis")
 
@@ -73,10 +81,35 @@ def analyze(candles: Sequence[Candle], symbol: str, exchange: str, interval: str
     if confidence < 60:
         side = "NO SIGNAL"
 
+    team = [
+        {"agent": "Trend analyst", "vote": trend_vote},
+        {"agent": "Momentum analyst", "vote": momentum_vote},
+        {"agent": "Risk manager", "vote": risk_vote},
+        {
+            "agent": "Rule-based team lead",
+            "vote": side,
+            "reason": "Rule-based indicator consensus; not a prediction or financial advice.",
+        },
+    ]
+    if ai_team is not None and ai_manager is not None:
+        team = ai_team + [ai_manager]
+        ai_votes = [agent["vote"] for agent in ai_team]
+        unanimous = (
+            len(ai_votes) == 3
+            and all(vote == ai_manager["vote"] for vote in ai_votes)
+            and ai_manager["vote"] in {"LONG", "SHORT"}
+        )
+        if not unanimous or ai_manager["vote"] != side or risk_vote == "CAUTION":
+            side = "NO SIGNAL"
+            confidence = 0
+        else:
+            confidence = min(confidence, 75)
+
     return {
         "symbol": symbol,
         "exchange": exchange,
         "interval": interval,
+        "market_type": market_type,
         "mode": "signal",
         "side": side,
         "confidence": confidence,
@@ -88,16 +121,8 @@ def analyze(candles: Sequence[Candle], symbol: str, exchange: str, interval: str
             "macd_line": macd_line,
             "volatility_pct": volatility_pct,
         },
-        "team": [
-            {"agent": "Trend analyst", "vote": trend_vote},
-            {"agent": "Momentum analyst", "vote": momentum_vote},
-            {"agent": "Risk manager", "vote": risk_vote},
-            {
-                "agent": "Team lead",
-                "vote": side,
-                "reason": "Rule-based consensus; not a prediction or financial advice.",
-            },
-        ],
+        "team": team,
+        "ai_enabled": ai_team is not None,
         "candles": [asdict(candle) for candle in candles[-100:]],
         "warning": "Signals are informational and do not guarantee future results.",
     }

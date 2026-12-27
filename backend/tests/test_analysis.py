@@ -1,9 +1,38 @@
 import unittest
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlparse
 
 from ai_trader.analysis import Candle, analyze, ema, rsi
 from ai_trader.markets import fetch_candles
+
+
+class FakeExchange:
+    def __init__(self, rows):
+        self.markets = {
+            "BTC/USDT": {
+                "id": "BTCUSDT",
+                "symbol": "BTC/USDT",
+                "spot": True,
+                "swap": False,
+            },
+            "BTC/USDT:USDT": {
+                "id": "BTCUSDT",
+                "symbol": "BTC/USDT:USDT",
+                "spot": False,
+                "swap": True,
+            },
+        }
+        self.rows = rows
+        self.closed = False
+
+    def load_markets(self):
+        return self.markets
+
+    def fetch_ohlcv(self, symbol, timeframe, limit):
+        self.last_request = (symbol, timeframe, limit)
+        return self.rows
+
+    def close(self):
+        self.closed = True
 
 
 class IndicatorTests(unittest.TestCase):
@@ -21,7 +50,7 @@ class IndicatorTests(unittest.TestCase):
         ]
         result = analyze(candles, "BTCUSDT", "binance", "15m")
         self.assertEqual(result["side"], "LONG")
-        self.assertEqual(result["team"][-1]["agent"], "Team lead")
+        self.assertEqual(result["team"][-1]["agent"], "Rule-based team lead")
         self.assertEqual(result["candles"][-1]["close"], 130)
 
     def test_public_market_data_rejects_unknown_exchange_before_network(self):
@@ -33,26 +62,35 @@ class IndicatorTests(unittest.TestCase):
             fetch_candles("binance", "BTCUSDT", "2m")
 
     @patch("ai_trader.markets.time.time", return_value=1000)
-    @patch("ai_trader.markets._get_json")
-    def test_only_closed_candles_are_returned(self, get_json, _time):
-        get_json.return_value = [
-            [800_000, "10", "12", "9", "11", "5"],
-            [900_000, "11", "13", "10", "12", "6"],
-            [960_000, "12", "14", "11", "13", "7"],
-        ]
+    @patch("ai_trader.markets.create_exchange")
+    def test_only_closed_candles_are_returned(self, create_exchange, _time):
+        exchange = FakeExchange([
+            [800_000, 10, 12, 9, 11, 5],
+            [900_000, 11, 13, 10, 12, 6],
+            [960_000, 12, 14, 11, 13, 7],
+        ])
+        create_exchange.return_value = exchange
         candles = fetch_candles("binance", "BTCUSDT", "1m")
         self.assertEqual([candle.timestamp for candle in candles], [800_000, 900_000])
+        self.assertTrue(exchange.closed)
 
-    @patch("ai_trader.markets.time.time", return_value=10_000_000)
-    @patch("ai_trader.markets._get_json")
-    def test_bybit_hour_interval_uses_minutes_in_exchange_request(self, get_json, _time):
-        get_json.return_value = {
-            "retCode": 0,
-            "result": {"list": [["9000000", "10", "12", "9", "11", "5", "55"]]},
-        }
-        fetch_candles("bybit", "BTCUSDT", "1h")
-        query = parse_qs(urlparse(get_json.call_args.args[0]).query)
-        self.assertEqual(query["interval"], ["60"])
+    @patch("ai_trader.markets.create_exchange")
+    def test_swap_uses_contract_symbol_and_market_type(self, create_exchange):
+        exchange = FakeExchange([[900_000, 10, 12, 9, 11, 5]])
+        create_exchange.return_value = exchange
+        fetch_candles("lbank", "BTCUSDT", "15m", market_type="swap")
+        create_exchange.assert_called_once_with("lbank", "swap")
+        self.assertEqual(exchange.last_request, ("BTC/USDT:USDT", "15m", 100))
+
+    def test_btcc_is_rejected_without_guessed_api(self):
+        with self.assertRaisesRegex(ValueError, "BTCC is not currently supported"):
+            fetch_candles("btcc", "BTCUSDT", "15m")
+
+    @patch("ai_trader.markets.create_exchange")
+    def test_market_type_must_be_supported(self, create_exchange):
+        with self.assertRaisesRegex(ValueError, "Market type must be spot or swap"):
+            fetch_candles("binance", "BTCUSDT", "15m", market_type="future")
+        create_exchange.assert_not_called()
 
 
 if __name__ == "__main__":

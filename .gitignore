@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+.venv/
 
 # Flutter/Dart generated files
 .dart_tool/
@@ -13,3 +14,7 @@ windows/
 ios/
 linux/
 macos/
+
+# Private VPS configuration and local state
+.env
+*.sqlite3
