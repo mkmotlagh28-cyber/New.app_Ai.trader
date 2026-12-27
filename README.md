@@ -26,7 +26,7 @@ For a mobile device, use a trusted backend host reachable from that device; do n
 
 ## Build the client
 
-Install Flutter 3.19+ and generate native platform folders from the client directory:
+CI uses Flutter 3.29.3. Install that version or newer and generate native platform folders from the client directory:
 
 ```bash
 cd client
