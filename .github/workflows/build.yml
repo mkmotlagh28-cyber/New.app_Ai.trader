@@ -1,0 +1,65 @@
+name: Build and verify
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Python sources
+        run: python -m compileall -q backend
+      - name: Run unit tests
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests -v
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android project files
+        working-directory: client
+        run: flutter create --platforms=android --project-name=new_app_ai_trader .
+      - name: Analyze Flutter app
+        working-directory: client
+        run: flutter analyze
+      - name: Build APK
+        working-directory: client
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aigent-android-apk
+          path: client/build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Windows project files
+        working-directory: client
+        run: flutter create --platforms=windows --project-name=new_app_ai_trader .
+      - name: Analyze Flutter app
+        working-directory: client
+        run: flutter analyze
+      - name: Build Windows app
+        working-directory: client
+        run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aigent-windows-exe
+          path: client/build/windows/x64/runner/Release/

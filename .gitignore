@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Flutter/Dart generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+android/
+windows/
+ios/
+linux/
+macos/
